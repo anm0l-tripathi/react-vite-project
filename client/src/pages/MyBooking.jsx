@@ -1,0 +1,211 @@
+import React, { useEffect, useState } from 'react'
+import { assets } from '../assets/assets'
+import Title from '../components/Title'
+import { useAppContext } from '../context/AppContext'
+import toast from 'react-hot-toast'
+import { motion } from 'motion/react'
+
+const MyBooking = () => {
+  const { axios, user, currency } = useAppContext()
+  const [bookings, setBookings] = useState([])
+
+  const fetchMyBookings = async () => {
+    try {
+      const { data } = await axios.get('/api/bookings/user')
+
+      if (data.success) {
+        setBookings(data.bookings || [])
+      } else {
+        toast.error(data.message)
+      }
+    } catch (error) {
+      toast.error(error.message)
+    }
+  }
+
+  const cancelBooking = async (bookingId) => {
+    try {
+      const { data } = await axios.post('/api/bookings/cancel', {
+        bookingId
+      })
+
+      if (data.success) {
+        toast.success("Booking cancelled")
+
+        setBookings(prev =>
+          prev.map(b =>
+            b._id === bookingId
+              ? { ...b, status: "cancelled" }
+              : b
+          )
+        )
+      } else {
+        toast.error(data.message)
+      }
+    } catch (error) {
+      toast.error(error.message)
+    }
+  }
+
+  // ✅ NEW LOGIC: disable cancel if return date passed
+  const isReturnDatePassed = (returnDate) => {
+    if (!returnDate) return false
+
+    const today = new Date()
+    const endDate = new Date(returnDate)
+
+    today.setHours(0, 0, 0, 0)
+    endDate.setHours(0, 0, 0, 0)
+
+    return endDate < today
+  }
+
+  useEffect(() => {
+    user && fetchMyBookings()
+  }, [user])
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 30 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6 }}
+      className='px-6 md:px-16 lg:px-24 xl:px-32 2xl:px-48 mt-16 text-sm max-w-7xl'
+    >
+      <Title
+        title="My Bookings"
+        subTitle="view and manage your all car bookings"
+        align='left'
+      />
+
+      <div>
+        {bookings.map((booking, index) => (
+          <motion.div
+            key={booking?._id || index}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: index * 0.1, duration: 0.4 }}
+            className='grid grid-cols-1 md:grid-cols-4 gap-6 p-6 border border-borderColor rounded-lg mt-5 first:mt-12'
+          >
+
+            {/* CAR IMAGE + INFO */}
+            <div className='md:col-span-1'>
+              <div className='rounded-md overflow-hidden mb-3'>
+                <img
+                  src={booking?.car?.image || "/placeholder-car.png"}
+                  alt=""
+                  className='w-full h-auto aspect-video object-cover'
+                />
+              </div>
+
+              <p className='text-lg font-medium mt-2'>
+                {booking?.car?.brand.toUpperCase() || "Car"} {booking?.car?.model.toUpperCase() || ""}
+              </p>
+
+              <p className='text-gray-500'>
+                {booking?.car?.year || "—"} . {booking?.car?.category || "—"}
+              </p>
+
+              <p className='text-gray-500'>
+                {booking?.car?.location
+                  ? `${booking.car.location.area}, ${booking.car.location.city}, ${booking.car.location.state}`
+                  : "Location not available"}
+              </p>
+            </div>
+
+            {/* BOOKING INFO */}
+            <div className='md:col-span-2'>
+
+              <div className='flex items-center gap-2'>
+                <p className='px-3 py-1.5 bg-light rounded'>
+                  Booking #{index + 1}
+                </p>
+
+                <p className={`px-3 py-1 text-xs rounded-full ${
+                  booking?.status === 'confirmed'|| booking?.status === 'completed'
+                    ? 'bg-green-400/15 text-green-600'
+                    : 'bg-red-400/15 text-red-600'
+                }`}>
+                  {booking?.status}
+                </p>
+              </div>
+
+              <div className='flex items-start gap-2 mt-3'>
+                <img src={assets.calendar_icon_colored} className='w-4 h-4 mt-1' />
+
+                <div>
+                  <p className='text-gray-500'>Rental Period</p>
+                  <p>
+                    {booking?.pickupDate?.split('T')[0]} TO {booking?.returnDate?.split('T')[0]}
+                  </p>
+                </div>
+              </div>
+
+              <div className='flex items-start gap-2 mt-3'>
+                <img src={assets.location_icon_colored} className='w-4 h-4 mt-1' />
+
+                <div>
+                  <p className='text-gray-500'>Pick-up Location</p>
+                  <p>
+                    {booking?.car?.location
+                      ? `${booking.car.location.area}, ${booking.car.location.city}, ${booking.car.location.state}`
+                      : "Location not available"}
+                  </p>
+                </div>
+              </div>
+
+            </div>
+
+            {/* PRICE */}
+            <div className='md:col-span-1 flex-col justify-between gap-6'>
+
+              <div className='text-sm text-gray-500 text-primary'>
+                <p>Total Price</p>
+                <h1 className='text-2xl font-semibold text-primary'>
+                  {currency}{booking?.price || 0}
+                </h1>
+                <p>
+                  booked on {booking?.createdAt?.split('T')[0]}
+                </p>
+              </div>
+
+              
+            </div>
+             {/* CANCEL BOOKING LOGIC */}
+              <div className='text-sm text-gray-500 text-primary'>
+
+  {booking.status !== "cancelled" && (() => {
+
+    const isDisabled =
+      booking.status === "confirmed" ||
+      isReturnDatePassed(booking.returnDate);
+
+    return (
+      <button
+        onClick={() => cancelBooking(booking._id)}
+        disabled={isDisabled}
+        className={`px-3 py-2 text-sm font-medium text-white rounded-lg transition-all
+          ${
+            isDisabled
+              ? "bg-gray-300 cursor-not-allowed"
+              : "bg-red-500 hover:bg-red-600 active:scale-95"
+          }`}
+      >
+        {booking.status === "confirmed"
+          ? "Cannot Cancel (Confirmed)"
+          : isReturnDatePassed(booking.returnDate)
+          ? "Cannot Cancel (Trip Completed)"
+          : "Cancel Booking"}
+      </button>
+    );
+  })()}
+
+</div>
+
+          </motion.div>
+        ))}
+      </div>
+    </motion.div>
+  )
+}
+
+export default MyBooking
